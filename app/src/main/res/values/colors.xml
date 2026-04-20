@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary Colors -->
+    <color name="primary">#1E88E5</color>
+    <color name="primary_dark">#0D47A1</color>
+    <color name="primary_light">#64B5F6</color>
+    
+    <!-- Accent Colors -->
+    <color name="accent">#00C853</color>
+    <color name="accent_warning">#FF6D00</color>
+    <color name="accent_error">#D32F2F</color>
+    <color name="accent_info">#00BCD4</color>
+    
+    <!-- Surface Colors -->
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_dark">#1E1E1E</color>
+    <color name="background">#F5F5F5</color>
+    
+    <!-- Text Colors -->
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#757575</color>
+    <color name="text_hint">#BDBDBD</color>
+    <color name="text_white">#FFFFFF</color>
+    
+    <!-- Status Colors -->
+    <color name="success">#00C853</color>
+    <color name="warning">#FF6D00</color>
+    <color name="error">#D32F2F</color>
+    <color name="info">#2196F3</color>
+    
+    <!-- Gradients -->
+    <color name="gradient_start">#1E88E5</color>
+    <color name="gradient_end">#0D47A1</color>
+    
+    <!-- Card Colors -->
+    <color name="card_light">#FFFFFF</color>
+    <color name="card_dark">#2D2D2D</color>
+    
+    <color name="status_color">#4CAF50</color>
+    <color name="border">#E0E0E0</color>
+    <color name="log_background">#FFFFFF</color>
+    <color name="strategy">#FF5722</color>
+    <color name="progress_track">#E0E0E0</color>
+    
+<color name="card_header">#F5F5F5</color>
+<color name="card_footer">#FAFAFA</color>
+<color name="button_secondary">#E0E0E0</color>
+<color name="divider">#E0E0E0</color>
+<color name="success_light">#E8F5E9</color>
+
+</resources>

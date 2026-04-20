@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_dashboard">Tableau de bord</string>
+<string name="menu_strategies">Stratégies</string>
+<string name="menu_history">Historique</string>
+<string name="menu_stats">Statistiques</string>
+<string name="menu_settings">Paramètres</string>
+<string name="menu_about">À propos</string>
+<string name="current_balance">Solde actuel</string>
+<string name="roi_today">ROI aujourd\'hui</string>
+<string name="bets_placed">Paris placés</string>
+<string name="last_bet">Dernier pari</string>
+<string name="refresh">Actualiser</string>
+<string name="open">Ouvrir</string>
+<string name="close">Fermer</string>
+<string name="navigation_drawer_open">Ouvrir le menu</string>
+<string name="navigation_drawer_close">Fermer le menu</string>
+<string name="strategy_title">Stratégie de Trading</string>
+<string name="analysis_starting">Démarrage de l\'analyse...</string>
+</resources>

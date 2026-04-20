@@ -1,0 +1,147 @@
+package com.cloudbet.trader;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class BankrollManager {
+    
+    private SharedPreferences prefs;
+    private String currency;
+    private static final int API_MIN_STAKE = 15215;
+    
+    public BankrollManager(Context context) {
+        this.prefs = context.getSharedPreferences("CloudBetPrefs", Context.MODE_PRIVATE);
+        this.currency = prefs.getString("currency", "SHIB");
+    }
+    
+    public void updateCredentials() {
+        this.currency = prefs.getString("currency", "SHIB");
+    }
+    
+    // Calculer le budget par pari basé sur la bankroll
+    public long calculateBudgetPerBet(double currentBalance, int maxBets) {
+        String today = getTodayDate();
+        String initialKey = "initial_bankroll_" + today;
+        
+        double initialBankroll;
+        if (prefs.contains(initialKey)) {
+            initialBankroll = Double.parseDouble(prefs.getString(initialKey, "0"));
+        } else {
+            initialBankroll = currentBalance;
+            prefs.edit().putString(initialKey, String.valueOf((long) initialBankroll)).apply();
+        }
+        
+        // Utiliser 90% de la bankroll disponible
+        double availableBankroll = initialBankroll * 0.9;
+        long budgetPerBet = (long) (availableBankroll / maxBets);
+        
+        if (budgetPerBet < API_MIN_STAKE) {
+            budgetPerBet = API_MIN_STAKE;
+        }
+        
+        return budgetPerBet;
+    }
+    
+    // Calculer le profit et ROI
+    public ProfitInfo calculateProfit(double currentBalance) {
+        String today = getTodayDate();
+        String initialKey = "initial_bankroll_" + today;
+        
+        if (!prefs.contains(initialKey)) {
+            prefs.edit().putString(initialKey, String.valueOf((long) currentBalance)).apply();
+            return new ProfitInfo(0, 0);
+        }
+        
+        double initialBankroll = Double.parseDouble(prefs.getString(initialKey, "0"));
+        double profit = currentBalance - initialBankroll;
+        double roi = (profit / initialBankroll) * 100;
+        
+        return new ProfitInfo(profit, roi);
+    }
+    
+    // Calculer l'argent engagé
+    public long calculateEngagedAmount(double initialBankroll, double currentBalance) {
+        if (currentBalance >= initialBankroll) {
+            return 0;
+        }
+        return (long) (initialBankroll - currentBalance);
+    }
+    
+    // Obtenir le nombre de paris acceptés
+    public int getAcceptedBetsCount() {
+        String historyJson = prefs.getString("bets_history", "[]");
+        int count = 0;
+        try {
+            org.json.JSONArray betsArray = new org.json.JSONArray(historyJson);
+            for (int i = 0; i < betsArray.length(); i++) {
+                org.json.JSONObject bet = betsArray.getJSONObject(i);
+                String status = bet.getString("status");
+                if (status.equals("ACCEPTED") || status.equals("PLACED") || status.equals("PROCESSED")) {
+                    count++;
+                }
+            }
+        } catch (Exception e) {
+            // Ignore
+        }
+        return count;
+    }
+    
+    // NOUVELLE MÉTHODE: Récupérer les statistiques complètes
+    public void getBankrollStats(StatsCallback callback) {
+        try {
+            String historyJson = prefs.getString("bets_history", "[]");
+            org.json.JSONArray betsArray = new org.json.JSONArray(historyJson);
+            
+            int totalBets = 0;
+            int wonBets = 0;
+            double totalProfit = 0;
+            
+            for (int i = 0; i < betsArray.length(); i++) {
+                org.json.JSONObject bet = betsArray.getJSONObject(i);
+                String status = bet.getString("status");
+                totalBets++;
+                
+                if (status.equals("WON") || status.equals("PROCESSED")) {
+                    wonBets++;
+                    double profit = bet.optDouble("profit", 0);
+                    totalProfit += profit;
+                }
+            }
+            
+            double winRate = totalBets > 0 ? (double) wonBets / totalBets * 100 : 0;
+            
+            if (callback != null) {
+                callback.onSuccess(totalBets, totalProfit, winRate);
+            }
+            
+        } catch (Exception e) {
+            if (callback != null) {
+                callback.onError(e.getMessage());
+            }
+        }
+    }
+    
+    // Interface StatsCallback
+    public interface StatsCallback {
+        void onSuccess(int totalBets, double totalProfit, double winRate);
+        void onError(String error);
+    }
+    
+    private String getTodayDate() {
+        return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+    }
+    
+    public static class ProfitInfo {
+        public double profit;
+        public double roi;
+        
+        public ProfitInfo(double profit, double roi) {
+            this.profit = profit;
+            this.roi = roi;
+        }
+    }
+}

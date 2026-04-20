@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/background">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/primary"
+        app:titleTextColor="@color/text_white"
+        app:navigationIcon="?attr/homeAsUpIndicator"
+        app:title="Strategy Executor"
+        app:elevation="0dp" />
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipe_refresh"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:clipToPadding="false">
+
+                <!-- Bankroll Stats Card with gradient background -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/CardStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:cardElevation="4dp"
+                    app:cardCornerRadius="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp"
+                        android:background="@drawable/bankroll_gradient">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="💰 Bankroll"
+                            android:textStyle="bold"
+                            android:textSize="18sp"
+                            android:textColor="@color/text_white"
+                            android:layout_marginBottom="12dp" />
+
+                        <TextView
+                            android:id="@+id/tv_bankroll_stats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Chargement..."
+                            android:textSize="16sp"
+                            android:textColor="@color/text_white"
+                            android:alpha="0.9" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Strategy Selection Card -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/CardStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:cardElevation="2dp"
+                    app:cardCornerRadius="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="🎯 Configuration"
+                            android:textStyle="bold"
+                            android:textSize="18sp"
+                            android:textColor="@color/text_primary"
+                            android:layout_marginBottom="16dp" />
+
+                        <!-- Strategy Spinner with better styling -->
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="20dp"
+                            style="@style/OutlinedTextField"
+                            android:hint="Stratégie"
+                            app:startIconDrawable="@drawable/ic_strategy">
+
+                            <Spinner
+                                android:id="@+id/spinner_strategy"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:entries="@array/strategies_array" />
+
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <!-- Odds Range with better layout -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Plage de cotes"
+                            android:textStyle="bold"
+                            android:textSize="14sp"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginBottom="12dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="24dp">
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="12dp"
+                                style="@style/OutlinedTextField"
+                                app:startIconDrawable="@drawable/ic_trending_down">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/tv_min_odds"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="2.5"
+                                    android:inputType="numberDecimal"
+                                    android:hint="Minimum" />
+
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                style="@style/OutlinedTextField"
+                                app:startIconDrawable="@drawable/ic_trending_up">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/tv_max_odds"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="5.0"
+                                    android:inputType="numberDecimal"
+                                    android:hint="Maximum" />
+
+                            </com.google.android.material.textfield.TextInputLayout>
+
+                        </LinearLayout>
+
+                        <!-- Execute Button with icon -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_execute"
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:text="EXÉCUTER LA STRATÉGIE"
+                            android:drawableStart="@drawable/ic_play"
+                            android:drawablePadding="12dp"
+                            style="@style/PrimaryButton"
+                            app:icon="@drawable/ic_play"
+                            app:iconGravity="textStart" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Progress Card with better animation -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/CardStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:visibility="gone"
+                    android:id="@+id/progress_card"
+                    app:cardElevation="2dp"
+                    app:cardCornerRadius="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="⏳ Progression"
+                            android:textStyle="bold"
+                            android:textSize="18sp"
+                            android:textColor="@color/text_primary"
+                            android:layout_marginBottom="16dp" />
+
+                        <com.google.android.material.progressindicator.LinearProgressIndicator
+                            android:id="@+id/progress_indicator"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            app:trackThickness="6dp"
+                            app:indicatorColor="@color/primary"
+                            app:trackColor="@color/progress_track" />
+
+                        <TextView
+                            android:id="@+id/tv_progress_status"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text=""
+                            android:textSize="13sp"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center"
+                            android:padding="4dp" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Logs Card with improved layout -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/CardStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="450dp"
+                    android:layout_marginBottom="16dp"
+                    app:cardElevation="2dp"
+                    app:cardCornerRadius="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical">
+
+                        <!-- Logs Header with actions -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:padding="16dp"
+                            android:background="@color/card_header"
+                            android:elevation="1dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="📋 Logs d'exécution"
+                                android:textStyle="bold"
+                                android:textSize="16sp"
+                                android:textColor="@color/text_primary" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_reset_logs"
+                                style="@style/IconButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="🗑️ Effacer"
+                                android:textSize="12sp"
+                                android:backgroundTint="@color/button_secondary"
+                                app:icon="@drawable/ic_delete"
+                                app:iconSize="16dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_export_logs"
+                                style="@style/IconButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="📤 Exporter"
+                                android:textSize="12sp"
+                                android:layout_marginStart="8dp"
+                                android:backgroundTint="@color/button_secondary"
+                                app:icon="@drawable/ic_share"
+                                app:iconSize="16dp" />
+
+                        </LinearLayout>
+
+                        <!-- Logs Scroll Area with timestamp styling -->
+                        <androidx.core.widget.NestedScrollView
+                            android:id="@+id/scroll_logs"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@color/log_background"
+                            android:padding="12dp"
+                            android:scrollbars="vertical">
+
+                            <LinearLayout
+                                android:id="@+id/logs_container"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:divider="@drawable/log_divider"
+                                android:showDividers="middle" />
+
+                        </androidx.core.widget.NestedScrollView>
+
+                        <!-- Quick info footer -->
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="💡 Appuyez longuement sur un log pour copier"
+                            android:textSize="10sp"
+                            android:textColor="@color/text_hint"
+                            android:padding="8dp"
+                            android:gravity="center"
+                            android:background="@color/card_footer" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+
+        </androidx.core.widget.NestedScrollView>
+
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+</LinearLayout>

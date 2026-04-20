@@ -1,0 +1,527 @@
+package com.cloudbet.trader;
+
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.format.DateUtils;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
+import android.util.Log;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class StrategyActivity extends AppCompatActivity {
+    
+    private Spinner spinnerStrategy;
+    private TextView tvMinOdds, tvMaxOdds;
+    private MaterialButton btnExecute;
+    private LinearProgressIndicator progressIndicator;
+    private TextView tvProgressStatus;
+    private ScrollView scrollLogs;
+    private LinearLayout logsContainer;
+    
+    private CloudBetAPI api;
+    private BankrollManager bankrollManager;
+    private Handler mainHandler;
+    private boolean isExecuting = false;
+    
+    private int maxBets = 30;
+    private double currentMinOdds = 2.5;
+    private double currentMaxOdds = 5.0;
+    private long currentBudgetPerBet = 15215;
+    
+    private final double[][] STRATEGIES = {
+        {1.3, 1.8},   // Conservative
+        {1.8, 2.5},   // Moderate
+        {2.5, 5.0},   // Aggressive
+        {2.0, 3.5}    // Value
+    };
+    
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.strategy);
+        
+        mainHandler = new Handler(Looper.getMainLooper());
+        api = new CloudBetAPI(this);
+        bankrollManager = new BankrollManager(this);
+        
+        initUI();
+        setupToolbar();
+        setupSpinner();
+    }
+    
+    private void initUI() {
+        spinnerStrategy = findViewById(R.id.spinner_strategy);
+        tvMinOdds = findViewById(R.id.tv_min_odds);
+        tvMaxOdds = findViewById(R.id.tv_max_odds);
+        btnExecute = findViewById(R.id.btn_execute);
+        progressIndicator = findViewById(R.id.progress_indicator);
+        tvProgressStatus = findViewById(R.id.tv_progress_status);
+        scrollLogs = findViewById(R.id.scroll_logs);
+        logsContainer = findViewById(R.id.logs_container);
+        
+        btnExecute.setOnClickListener(v -> executeStrategy());
+    }
+    
+    private void setupToolbar() {
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setTitle("Stratégies");
+        }
+    }
+    
+    private void setupSpinner() {
+        String[] strategies = {
+            "Conservative (1.3 - 1.8)",
+            "Moderate (1.8 - 2.5)",
+            "Aggressive (2.5 - 5.0)",
+            "Value (2.0 - 3.5)",
+            "Personnalisée"
+        };
+        
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, 
+            android.R.layout.simple_spinner_dropdown_item, strategies);
+        spinnerStrategy.setAdapter(adapter);
+        
+        spinnerStrategy.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position == 4) {
+                    tvMinOdds.setEnabled(true);
+                    tvMaxOdds.setEnabled(true);
+                } else {
+                    tvMinOdds.setText(String.valueOf(STRATEGIES[position][0]));
+                    tvMaxOdds.setText(String.valueOf(STRATEGIES[position][1]));
+                    tvMinOdds.setEnabled(false);
+                    tvMaxOdds.setEnabled(false);
+                }
+            }
+            
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
+    
+    private void executeStrategy() {
+        if (isExecuting) {
+            Toast.makeText(this, "Analyse déjà en cours", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        
+        if (!api.isConfigured()) {
+            Toast.makeText(this, "Configurez votre clé API dans Paramètres", Toast.LENGTH_LONG).show();
+            return;
+        }
+        
+        double minOdds, maxOdds;
+        try {
+            minOdds = Double.parseDouble(tvMinOdds.getText().toString());
+            maxOdds = Double.parseDouble(tvMaxOdds.getText().toString());
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, "Cotes invalides", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        
+        currentMinOdds = minOdds;
+        currentMaxOdds = maxOdds;
+        
+        isExecuting = true;
+        btnExecute.setEnabled(false);
+        progressIndicator.setVisibility(View.VISIBLE);
+        progressIndicator.setProgress(0);
+        tvProgressStatus.setText("Démarrage de l'analyse...");
+        
+        logsContainer.removeAllViews();
+        
+        // Récupérer le solde et calculer le budget
+        api.getBalance(new CloudBetAPI.BalanceCallback() {
+            @Override
+            public void onSuccess(double balance) {
+                currentBudgetPerBet = bankrollManager.calculateBudgetPerBet(balance, maxBets);
+                int acceptedBets = bankrollManager.getAcceptedBetsCount();
+                int remainingBets = maxBets - acceptedBets;
+                
+                addLog("🔵 Démarrage de l'analyse intelligente...", false);
+                addLog("💰 Solde actuel: " + (long) balance + " SHIB", false);
+                addLog("📊 Plage de cotes: " + minOdds + " - " + maxOdds, false);
+                addLog("💰 Budget par pari: " + currentBudgetPerBet + " SHIB", false);
+                addLog("🎯 Mode: Sélection intelligente (meilleure valeur)", false);
+                addLog("📊 Paris restants: " + remainingBets + "/" + maxBets, false);
+                
+                if (remainingBets <= 0) {
+                    addLog("⚠️ Nombre maximum de paris atteint", true);
+                    finishAnalysis(0);
+                    return;
+                }
+                
+                startAnalysis(minOdds, maxOdds, currentBudgetPerBet, remainingBets);
+            }
+            
+            @Override
+            public void onError(String error) {
+                addLog("❌ Erreur récupération solde: " + error, false);
+                finishAnalysis(0);
+            }
+        });
+    }
+    
+    private void startAnalysis(double minOdds, double maxOdds, long budgetPerBet, int remainingBets) {
+        api.getCompetitions(new CloudBetAPI.EventsCallback() {
+            @Override
+            public void onSuccess(JSONArray competitions) {
+                addLog("✅ " + competitions.length() + " compétitions récupérées", false);
+                analyzeCompetitions(competitions, minOdds, maxOdds, budgetPerBet, remainingBets);
+            }
+            
+            @Override
+            public void onError(String error) {
+                addLog("❌ Erreur API: " + error, false);
+                finishAnalysis(0);
+            }
+        });
+    }
+    
+    private void analyzeCompetitions(JSONArray competitions, double minOdds, double maxOdds,
+                                  long budgetPerBet, int remainingBets) {
+    AtomicInteger totalPlaced = new AtomicInteger(0);
+    AtomicInteger competitionsProcessed = new AtomicInteger(0);
+    
+    int maxCompetitions = Math.min(competitions.length(), 10);
+    debugLog("🔍 Analyse de " + maxCompetitions + " compétitions sur " + competitions.length());
+    
+    for (int i = 0; i < maxCompetitions; i++) {
+        try {
+            JSONObject comp = competitions.getJSONObject(i);
+            final String compKey = comp.getString("key");
+            final String compName = comp.optString("name", compKey);
+            debugLog("📁 Traitement compétition: " + compName + " (" + compKey + ")");
+            
+            api.getCompetitionEvents(compKey, new CloudBetAPI.EventsCallback() {
+                @Override
+                public void onSuccess(JSONArray events) {
+                    debugLog("✅ " + compName + " - " + events.length() + " événements trouvés");
+                    analyzeEvents(events, minOdds, maxOdds, budgetPerBet, 
+                                 remainingBets, totalPlaced);
+                    competitionsProcessed.incrementAndGet();
+                    
+                    if (competitionsProcessed.get() >= maxCompetitions) {
+                        finishAnalysis(totalPlaced.get());
+                    }
+                }
+                
+                @Override
+                public void onError(String error) {
+                    debugLog("❌ Erreur compétition " + compName + ": " + error);
+                    competitionsProcessed.incrementAndGet();
+                    if (competitionsProcessed.get() >= maxCompetitions) {
+                        finishAnalysis(totalPlaced.get());
+                    }
+                }
+            });
+            
+        } catch (Exception e) {
+            debugLog("❌ Exception: " + e.getMessage());
+            competitionsProcessed.incrementAndGet();
+        }
+    }
+}
+    
+    private void analyzeEvents(JSONArray events, double minOdds, double maxOdds,
+                                long budgetPerBet, int remainingBets, AtomicInteger totalPlaced) {
+    debugLog("📊 Analyse de " + events.length() + " événements");
+    
+    for (int i = 0; i < events.length(); i++) {
+        if (totalPlaced.get() >= remainingBets) break;
+        
+        try {
+            JSONObject event = events.getJSONObject(i);
+            String eventId = event.getString("id");
+            String eventName = event.optString("name", "Inconnu");
+            String status = event.optString("status", "");
+            String cutoffTime = event.optString("cutoffTime", "");
+            
+            debugLog("🎯 Événement: " + eventName + " | Statut: " + status);
+            
+            // Vérifier si le match est tradable
+            if (!status.equals("TRADING")) {
+                debugLog("⏭️ " + eventName + " non tradable (status=" + status + ")");
+                continue;
+            }
+            
+            // Vérifier l'heure du match (entre 30min et 3h)
+            if (!isMatchInTimeRange(cutoffTime, 30, 180)) {
+                debugLog("⏭️ " + eventName + " hors plage horaire");
+                continue;
+            }
+            
+            debugLog("🔍 Analyse détaillée: " + eventName);
+            
+            api.getEventDetails(eventId, new CloudBetAPI.EventsCallback() {
+                @Override
+                public void onSuccess(JSONArray eventDetails) {
+                    if (eventDetails.length() > 0 && totalPlaced.get() < remainingBets) {
+                        try {
+                            JSONObject detail = eventDetails.getJSONObject(0);
+                            debugLog("📊 Données reçues pour " + eventName);
+                            analyzeAndPlaceBestBet(eventId, eventName, detail, minOdds, maxOdds,
+                                                  budgetPerBet, totalPlaced, remainingBets);
+                        } catch (Exception e) {
+                            debugLog("❌ Erreur parsing " + eventName + ": " + e.getMessage());
+                        }
+                    }
+                }
+                
+                @Override
+                public void onError(String error) {
+                    debugLog("⚠️ Erreur détails " + eventName + ": " + error);
+                }
+            });
+            
+            Thread.sleep(500); // Rate limiting
+            
+        } catch (Exception e) {
+            debugLog("❌ Erreur événement: " + e.getMessage());
+        }
+    }
+}
+    
+    private void analyzeAndPlaceBestBet(String eventId, String eventName, JSONObject eventData,
+                                         double minOdds, double maxOdds, long budgetPerBet,
+                                         AtomicInteger totalPlaced, int remainingBets) {
+    debugLog("🔬 Analyse des contradictions pour " + eventName);
+    
+    // Vérifier si le marché existe
+    if (!eventData.has("markets")) {
+        debugLog("❌ Aucun marché trouvé pour " + eventName);
+        return;
+    }
+    
+    ContradictionDetector detector = new ContradictionDetector(minOdds, maxOdds);
+    
+    // Analyser toutes les contradictions
+    Map<String, List<BetOpportunity>> groupOptions = 
+        detector.analyzeAllContradictions(eventData, eventId, eventName);
+    
+    debugLog("📊 Groupes trouvés: " + groupOptions.size() + " pour " + eventName);
+    
+    // Sélectionner les meilleurs paris
+    List<BetOpportunity> bestBets = detector.selectBestBets(groupOptions);
+    
+    debugLog("🏆 Meilleurs paris trouvés: " + bestBets.size() + " pour " + eventName);
+    
+    for (BetOpportunity best : bestBets) {
+        if (totalPlaced.get() >= remainingBets) break;
+        
+        debugLog("🎯 Pari potentiel: " + best.displayName + " @ " + best.odds);
+        addLog("🏆 MEILLEUR PARI: " + best.displayName + " @ " + best.odds, false);
+        
+        // Rafraîchir la cote avant de parier
+        refreshAndPlaceBet(best, budgetPerBet, totalPlaced, remainingBets, 3);
+    }
+}
+    
+    private void refreshAndPlaceBet(BetOpportunity best, long budgetPerBet,
+                                     AtomicInteger totalPlaced, int remainingBets, int retries) {
+        api.getFreshOdds(best.eventId, new CloudBetAPI.EventsCallback() {
+            @Override
+            public void onSuccess(JSONArray freshData) {
+                if (freshData.length() == 0) return;
+                
+                try {
+                    JSONObject freshEvent = freshData.getJSONObject(0);
+                    double freshOdds = getFreshOddsFromEvent(freshEvent, best);
+                    
+                    if (freshOdds <= 0) {
+                        addLog("❌ Cote fraîche invalide pour " + best.displayName, false);
+                        return;
+                    }
+                    
+                    if (freshOdds >= currentMinOdds && freshOdds <= currentMaxOdds) {
+                        addLog("📊 Cote fraîche: " + freshOdds + " (était " + best.odds + ")", false);
+                        
+                        String fullMarketUrl = buildFullMarketUrl(best);
+                        
+                        api.placeBetWithRetry(best.eventId, best.eventName, fullMarketUrl,
+                            best.outcome, freshOdds, budgetPerBet,
+                            new CloudBetAPI.BetCallback() {
+                                @Override
+                                public void onSuccess(String name, double placedOdds, long placedStake) {
+                                    addLog("✅ Pari placé! " + name + " - " + best.displayName + " @ " + placedOdds, true);
+                                    totalPlaced.incrementAndGet();
+                                    updateProgress(totalPlaced.get(), remainingBets);
+                                }
+                                
+                                @Override
+                                public void onPriceTooHigh(double marketPrice) {
+                                    addLog("⚠️ Cote trop élevée pour " + best.displayName, false);
+                                }
+                                
+                                @Override
+                                public void onMarketSuspended() {
+                                    addLog("⚠️ Marché suspendu pour " + best.displayName, false);
+                                }
+                                
+                                @Override
+                                public void onError(String error) {
+                                    addLog("❌ Erreur: " + error, false);
+                                }
+                                
+                                @Override
+                                public void onDuplicate() {
+                                    addLog("⏭️ Pari déjà placé", false);
+                                }
+                            }, retries - 1);
+                    } else {
+                        addLog("⏭️ Cote fraîche hors plage [" + currentMinOdds + "-" + currentMaxOdds + "]", false);
+                    }
+                } catch (Exception e) {
+                    addLog("❌ Erreur: " + e.getMessage(), false);
+                }
+            }
+            
+            @Override
+            public void onError(String error) {
+                addLog("⚠️ Erreur refresh cotes: " + error, false);
+            }
+        });
+    }
+    
+    private double getFreshOddsFromEvent(JSONObject event, BetOpportunity best) {
+        try {
+            JSONObject markets = event.getJSONObject("markets");
+            if (!markets.has(best.marketUrl)) return 0;
+            
+            JSONObject market = markets.getJSONObject(best.marketUrl);
+            JSONObject submarkets = market.getJSONObject("submarkets");
+            JSONObject periodFt = submarkets.getJSONObject("period=ft");
+            JSONArray selections = periodFt.getJSONArray("selections");
+            
+            for (int i = 0; i < selections.length(); i++) {
+                JSONObject selection = selections.getJSONObject(i);
+                String outcome = selection.getString("outcome");
+                String params = selection.optString("params", "");
+                
+                if (outcome.equals(best.outcome) && params.equals(best.params != null ? best.params : "")) {
+                    return selection.getDouble("price");
+                }
+            }
+        } catch (Exception e) {
+            // Ignore
+        }
+        return 0;
+    }
+    
+    private String buildFullMarketUrl(BetOpportunity best) {
+        String url = best.marketUrl + "/" + best.outcome;
+        if (best.params != null && !best.params.isEmpty()) {
+            url += "?" + best.params;
+        }
+        return url;
+    }
+    
+    private boolean isMatchInTimeRange(String cutoffTime, int minMinutes, int maxMinutes) {
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+            Date cutoff = sdf.parse(cutoffTime);
+            Date now = new Date();
+            long diffMinutes = (cutoff.getTime() - now.getTime()) / (60 * 1000);
+            return diffMinutes >= minMinutes && diffMinutes <= maxMinutes;
+        } catch (ParseException e) {
+            return false;
+        }
+    }
+    
+    private void addLog(String message, boolean isSuccess) {
+        mainHandler.post(() -> {
+            TextView logView = new TextView(this);
+            logView.setText(message);
+            logView.setPadding(0, 8, 0, 8);
+            logView.setTextSize(13);
+            
+            if (message.contains("✅") || isSuccess) {
+                logView.setTextColor(getColor(android.R.color.holo_green_dark));
+            } else if (message.contains("❌") || message.contains("Erreur")) {
+                logView.setTextColor(getColor(android.R.color.holo_red_dark));
+            } else if (message.contains("🏆")) {
+                logView.setTextColor(getColor(android.R.color.holo_orange_dark));
+                logView.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else if (message.contains("🎯")) {
+                logView.setTextColor(getColor(android.R.color.holo_purple));
+                logView.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else {
+                logView.setTextColor(getColor(android.R.color.darker_gray));
+            }
+            
+            logsContainer.addView(logView);
+            scrollLogs.post(() -> scrollLogs.fullScroll(View.FOCUS_DOWN));
+        });
+    }
+    
+    private void updateProgress(int current, int total) {
+        int percent = (int) ((double) current / total * 100);
+        mainHandler.post(() -> {
+            progressIndicator.setProgress(percent);
+            tvProgressStatus.setText("Analyse: " + current + "/" + total + " paris");
+        });
+    }
+    
+    private void finishAnalysis(int totalPlaced) {
+        mainHandler.post(() -> {
+            addLog("", false);
+            addLog("═══════════════════════════════════════════", false);
+            addLog("📊 ANALYSE TERMINÉE", false);
+            addLog("✅ Paris placés: " + totalPlaced, true);
+            addLog("═══════════════════════════════════════════", false);
+            
+            isExecuting = false;
+            btnExecute.setEnabled(true);
+            progressIndicator.setVisibility(View.GONE);
+            tvProgressStatus.setText("Analyse terminée - " + totalPlaced + " pari(s) placé(s)");
+            
+            if (totalPlaced == 0) {
+                Toast.makeText(this, "Aucun pari trouvé. Essayez une autre plage de cotes.", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, totalPlaced + " pari(s) placé(s)", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+    
+    @Override
+    public boolean onSupportNavigateUp() {
+        finish();
+        return true;
+    }
+    
+    private void debugLog(String message) {
+    Log.d("StrategyActivity", message);
+    addLog(message, false);
+  }
+}

@@ -1,0 +1,7 @@
+<!-- res/drawable/refresh_animation.xml -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_refresh_animated">
+    <target
+        android:name="rotationGroup"
+        android:animation="@anim/rotate_infinite" />
+</animated-vector>

@@ -1,0 +1,513 @@
+package com.cloudbet.trader;
+
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ContradictionDetector {
+    
+    private static final String TAG = "ContradictionDetector";
+    private double minOdds;
+    private double maxOdds;
+    
+    public ContradictionDetector(double minOdds, double maxOdds) {
+        this.minOdds = minOdds;
+        this.maxOdds = maxOdds;
+    }
+    
+    public static double calculateExpectedValue(double odds) {
+        double estimatedProb = (1.0 / odds) * 0.95;
+        return (odds * estimatedProb) - 1;
+    }
+    
+    public Map<String, List<BetOpportunity>> analyzeAllContradictions(JSONObject eventData, 
+                                                                       String eventId, 
+                                                                       String eventName) {
+        Map<String, List<BetOpportunity>> groupOptions = new HashMap<>();
+        
+        if (!eventData.has("markets")) {
+            return groupOptions;
+        }
+        
+        try {
+            JSONObject markets = eventData.getJSONObject("markets");
+            
+            // Liste complète de tous les marchés disponibles
+            String[] marketKeys = {
+                // Marchés principaux
+                "soccer.match_odds",
+                "soccer.double_chance",
+                "soccer.draw_no_bet",
+                "soccer.both_teams_to_score",
+                "soccer.total_goals",
+                "soccer.asian_handicap",
+                
+                // Buteurs
+                "soccer.anytime_goalscorer",
+                "soccer.last_goalscorer",
+                
+                // Périodes (1ère mi-temps)
+                "soccer.asian_handicap_period_first_half",
+                "soccer.both_teams_to_score_period_1h",
+                "soccer.correct_score_period_1st_half",
+                "soccer.double_chance_period_1h",
+                "soccer.draw_no_bet_period_1h",
+                "soccer.exact_total_goals_period_first_half",
+                "soccer.match_odds_period_first_half",
+                "soccer.team_total_goals_period_first_half",
+                "soccer.total_goals_period_first_half",
+                
+                // Périodes (2ème mi-temps)
+                "soccer.asian_handicap_period_second_half",
+                "soccer.correct_score_period_2nd_half",
+                "soccer.exact_total_goals_period_second_half",
+                "soccer.match_odds_period_second_half",
+                "soccer.team_total_goals_period_second_half",
+                "soccer.total_goals_period_second_half",
+                
+                // Score exact
+                "soccer.correct_score",
+                
+                // Résultat mi-temps / fin de match
+                "soccer.halftime_fulltime_result",
+                
+                // Handicap 1X2 par période
+                "soccer.handicap_1x2_period_1h",
+                
+                // Cartons
+                "soccer.booking_match_odds",
+                "soccer.booking_nr",
+                "soccer.total_booking_points",
+                "soccer.total_bookings",
+                
+                // Corners
+                "soccer.corner_handicap",
+                "soccer.corner_handicap_period_1h",
+                "soccer.corner_match_odds",
+                "soccer.corner_nr",
+                "soccer.last_corner",
+                "soccer.total_corners",
+                
+                // Statistiques équipes
+                "soccer.team_clean_sheet",
+                "soccer.team_total_goals",
+                "soccer.team_win_to_nil",
+                
+                // Buts
+                "soccer.goal_nr",
+                "soccer.when_will_goal_be_scored_intervals"
+            };
+            
+            for (String marketKey : marketKeys) {
+                if (markets.has(marketKey)) {
+                    JSONObject market = markets.getJSONObject(marketKey);
+                    extractSelectionsFromMarket(market, marketKey, eventId, eventName, groupOptions);
+                }
+            }
+            
+        } catch (Exception e) {
+            Log.e(TAG, "Error analyzing contradictions: " + e.getMessage(), e);
+        }
+        
+        return groupOptions;
+    }
+    
+    private void extractSelectionsFromMarket(JSONObject market, String marketKey,
+                                              String eventId, String eventName,
+                                              Map<String, List<BetOpportunity>> groupOptions) {
+        try {
+            if (!market.has("submarkets")) return;
+            
+            JSONObject submarkets = market.getJSONObject("submarkets");
+            
+            // Parcourir tous les submarkets
+            java.util.Iterator<String> subKeys = submarkets.keys();
+            while (subKeys.hasNext()) {
+                String subKey = subKeys.next();
+                JSONObject submarket = submarkets.getJSONObject(subKey);
+                
+                if (!submarket.has("selections")) continue;
+                
+                JSONArray selections = submarket.getJSONArray("selections");
+                
+                for (int i = 0; i < selections.length(); i++) {
+                    JSONObject selection = selections.getJSONObject(i);
+                    
+                    String outcome = selection.optString("outcome", "");
+                    String params = selection.optString("params", "");
+                    double price = selection.optDouble("price", 0);
+                    String status = selection.optString("status", "");
+                    
+                    // Ignorer les sélections désactivées
+                    if (status.equals("SELECTION_DISABLED") || price <= 0 || outcome.isEmpty()) {
+                        continue;
+                    }
+                    
+                    BetOpportunity opp = new BetOpportunity();
+                    opp.eventId = eventId;
+                    opp.eventName = eventName;
+                    opp.marketType = marketKey;
+                    opp.outcome = outcome;
+                    opp.params = params;
+                    opp.odds = price;
+                    opp.displayName = getDisplayName(marketKey, outcome, params);
+                    
+                    // Grouper par type de marché et paramètres spécifiques
+                    String group = marketKey;
+                    if (marketKey.contains("total_goals") || marketKey.contains("total_booking") || 
+                        marketKey.contains("total_corners")) {
+                        String total = extractParamValue(params);
+                        group = marketKey + "_" + total;
+                    } else if (marketKey.contains("asian_handicap") && !params.isEmpty()) {
+                        String handicap = extractParamValue(params);
+                        group = marketKey + "_" + handicap;
+                    } else if (marketKey.contains("period")) {
+                        group = marketKey + "_" + subKey;
+                    } else if (!params.isEmpty() && !marketKey.contains("period")) {
+                        group = marketKey + "_" + extractParamKey(params);
+                    }
+                    
+                    opp.group = group;
+                    
+                    groupOptions.computeIfAbsent(group, k -> new ArrayList<>()).add(opp);
+                }
+            }
+            
+        } catch (Exception e) {
+            Log.e(TAG, "Error extracting selections from " + marketKey + ": " + e.getMessage());
+        }
+    }
+    
+    private String getDisplayName(String marketKey, String outcome, String params) {
+        // Marchés principaux
+        if (marketKey.contains("match_odds")) {
+            Map<String, String> names = new HashMap<>();
+            names.put("home", "Victoire Domicile");
+            names.put("draw", "Match Nul");
+            names.put("away", "Victoire Extérieur");
+            if (marketKey.contains("period_first_half")) {
+                return "1ère MT - " + names.getOrDefault(outcome, outcome);
+            }
+            if (marketKey.contains("period_second_half")) {
+                return "2ème MT - " + names.getOrDefault(outcome, outcome);
+            }
+            return names.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("double_chance")) {
+            Map<String, String> names = new HashMap<>();
+            names.put("home_draw", "1N (Domicile ou Nul)");
+            names.put("home_away", "12 (Domicile ou Extérieur)");
+            names.put("draw_away", "N2 (Nul ou Extérieur)");
+            names.put("home_or_draw", "1N (Domicile ou Nul)");
+            names.put("home_or_away", "12 (Domicile ou Extérieur)");
+            names.put("draw_or_away", "N2 (Nul ou Extérieur)");
+            if (marketKey.contains("period_1h")) {
+                return "1ère MT - " + names.getOrDefault(outcome, outcome);
+            }
+            return names.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("draw_no_bet")) {
+            if (marketKey.contains("period_1h")) {
+                return "1ère MT - " + (outcome.equals("home") ? "Domicile (DNB)" : "Extérieur (DNB)");
+            }
+            return outcome.equals("home") ? "Domicile (DNB)" : "Extérieur (DNB)";
+        }
+        
+        if (marketKey.contains("both_teams_to_score")) {
+            if (marketKey.contains("period_1h")) {
+                return "1ère MT - " + (outcome.equals("yes") ? "BTTS Oui" : "BTTS Non");
+            }
+            return outcome.equals("yes") ? "BTTS Oui" : "BTTS Non";
+        }
+        
+        if (marketKey.contains("total_goals")) {
+            String total = extractParamValue(params);
+            String period = "";
+            if (marketKey.contains("period_first_half")) period = "1ère MT ";
+            if (marketKey.contains("period_second_half")) period = "2ème MT ";
+            return period + (outcome.equals("over") ? "Plus de " : "Moins de ") + total + " buts";
+        }
+        
+        if (marketKey.contains("asian_handicap")) {
+            String handicap = extractParamValue(params);
+            String period = "";
+            if (marketKey.contains("period_first_half")) period = "1ère MT ";
+            if (marketKey.contains("period_second_half")) period = "2ème MT ";
+            String team = outcome.equals("home") ? "Domicile" : "Extérieur";
+            return period + "Handicap Asiatique " + team + " " + handicap;
+        }
+        
+        // Buteurs
+        if (marketKey.contains("anytime_goalscorer")) {
+            String player = extractPlayerName(outcome);
+            return "Buteur à tout moment: " + player;
+        }
+        
+        if (marketKey.contains("last_goalscorer")) {
+            String player = extractPlayerName(outcome);
+            return "Dernier buteur: " + player;
+        }
+        
+        // Score exact
+        if (marketKey.contains("correct_score")) {
+            if (outcome.startsWith("score=")) {
+                String score = outcome.substring(6);
+                if (marketKey.contains("period_1st_half")) return "1ère MT " + score;
+                if (marketKey.contains("period_2nd_half")) return "2ème MT " + score;
+                return "Score exact: " + score;
+            }
+            if (outcome.equals("other")) return "Autre score";
+            return "Score exact";
+        }
+        
+        // Mi-temps / Fin de match
+        if (marketKey.contains("halftime_fulltime")) {
+            Map<String, String> htft = new HashMap<>();
+            htft.put("home_home", "1/1 (Domicile/Domicile)");
+            htft.put("draw_home", "N/1 (Nul/Domicile)");
+            htft.put("away_home", "2/1 (Extérieur/Domicile)");
+            htft.put("home_draw", "1/N (Domicile/Nul)");
+            htft.put("draw_draw", "N/N (Nul/Nul)");
+            htft.put("away_draw", "2/N (Extérieur/Nul)");
+            htft.put("home_away", "1/2 (Domicile/Extérieur)");
+            htft.put("draw_away", "N/2 (Nul/Extérieur)");
+            htft.put("away_away", "2/2 (Extérieur/Extérieur)");
+            return htft.getOrDefault(outcome, outcome);
+        }
+        
+        // Handicap 1X2
+        if (marketKey.contains("handicap_1x2")) {
+            String handicap = extractParamValue(params);
+            Map<String, String> results = new HashMap<>();
+            results.put("home", "Domicile");
+            results.put("draw", "Nul");
+            results.put("away", "Extérieur");
+            return "Handicap " + handicap + " - " + results.getOrDefault(outcome, outcome);
+        }
+        
+        // Cartons
+        if (marketKey.contains("booking_match_odds")) {
+            Map<String, String> bookings = new HashMap<>();
+            bookings.put("home", "+ de cartons: Domicile");
+            bookings.put("draw", "Égalité de cartons");
+            bookings.put("away", "+ de cartons: Extérieur");
+            return bookings.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("booking_nr")) {
+            Map<String, String> nr = new HashMap<>();
+            nr.put("none", "Aucun carton");
+            nr.put("home", "Carton pour Domicile");
+            nr.put("away", "Carton pour Extérieur");
+            return nr.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("total_booking_points")) {
+            String total = extractParamValue(params);
+            return (outcome.equals("over") ? "Plus de " : "Moins de ") + total + " points de carton";
+        }
+        
+        if (marketKey.contains("total_bookings")) {
+            String total = extractParamValue(params);
+            return (outcome.equals("over") ? "Plus de " : "Moins de ") + total + " cartons";
+        }
+        
+        // Corners
+        if (marketKey.contains("corner_match_odds")) {
+            Map<String, String> corners = new HashMap<>();
+            corners.put("home", "+ de corners: Domicile");
+            corners.put("draw", "Égalité de corners");
+            corners.put("away", "+ de corners: Extérieur");
+            return corners.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("corner_handicap")) {
+            String handicap = extractParamValue(params);
+            String period = "";
+            if (marketKey.contains("period_1h")) period = "1ère MT ";
+            String team = outcome.equals("home") ? "Domicile" : "Extérieur";
+            return period + "Handicap Corners " + team + " " + handicap;
+        }
+        
+        if (marketKey.contains("corner_nr")) {
+            Map<String, String> nr = new HashMap<>();
+            nr.put("none", "Aucun corner");
+            nr.put("home", "Corner pour Domicile");
+            nr.put("away", "Corner pour Extérieur");
+            return nr.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("last_corner")) {
+            Map<String, String> last = new HashMap<>();
+            last.put("none", "Aucun corner");
+            last.put("home", "Dernier corner: Domicile");
+            last.put("away", "Dernier corner: Extérieur");
+            return last.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("total_corners")) {
+            String total = extractParamValue(params);
+            return (outcome.equals("over") ? "Plus de " : "Moins de ") + total + " corners";
+        }
+        
+        // Statistiques équipes
+        if (marketKey.contains("team_clean_sheet")) {
+            String team = extractParamValue(params);
+            String teamName = team.equals("home") ? "Domicile" : "Extérieur";
+            return teamName + " garde sa cage inviolée: " + (outcome.equals("yes") ? "Oui" : "Non");
+        }
+        
+        if (marketKey.contains("team_total_goals")) {
+            String team = extractParamValue(params);
+            String total = extractTotalFromParams(params);
+            String teamName = team.equals("home") ? "Domicile" : "Extérieur";
+            String period = "";
+            if (marketKey.contains("period_first_half")) period = "1ère MT ";
+            if (marketKey.contains("period_second_half")) period = "2ème MT ";
+            return period + teamName + " - " + (outcome.equals("over") ? "Plus de " : "Moins de ") + total + " buts";
+        }
+        
+        if (marketKey.contains("team_win_to_nil")) {
+            String team = extractParamValue(params);
+            String teamName = team.equals("home") ? "Domicile" : "Extérieur";
+            return teamName + " gagne sans encaisser: " + (outcome.equals("yes") ? "Oui" : "Non");
+        }
+        
+        // Buts
+        if (marketKey.contains("goal_nr")) {
+            Map<String, String> goals = new HashMap<>();
+            goals.put("none", "Aucun but");
+            goals.put("home", "But pour Domicile");
+            goals.put("away", "But pour Extérieur");
+            return goals.getOrDefault(outcome, outcome);
+        }
+        
+        if (marketKey.contains("exact_total_goals")) {
+            String total = extractParamValue(params);
+            if (total == null || total.isEmpty()) {
+                if (outcome.startsWith("goals=")) {
+                    total = outcome.substring(6);
+                }
+            }
+            String period = "";
+            if (marketKey.contains("period_first_half")) period = "1ère MT ";
+            if (marketKey.contains("period_second_half")) period = "2ème MT ";
+            if (outcome.equals("goals=4%2B") || (total != null && total.equals("4%2B"))) {
+                return period + "4 buts ou plus";
+            }
+            return period + "Exactement " + total + " but(s)";
+        }
+        
+        if (marketKey.contains("when_will_goal_be_scored_intervals")) {
+            if (outcome.equals("none")) return "Aucun but";
+            return "But entre " + outcome.replace("_", "-") + " minutes";
+        }
+        
+        // Default
+        return marketKey + "/" + outcome + (params.isEmpty() ? "" : "?" + params);
+    }
+    
+    private String extractPlayerName(String outcome) {
+        if (outcome == null) return "Inconnu";
+        if (outcome.startsWith("player=")) {
+            String playerKey = outcome.substring(7);
+            // Extraire le nom après le dernier tiret
+            int lastDash = playerKey.lastIndexOf("-");
+            if (lastDash >= 0 && lastDash < playerKey.length() - 1) {
+                String name = playerKey.substring(lastDash + 1);
+                // Remplacer les tirets par des espaces et capitaliser
+                name = name.replace("-", " ");
+                String[] parts = name.split(" ");
+                StringBuilder capitalized = new StringBuilder();
+                for (String part : parts) {
+                    if (part.length() > 0) {
+                        capitalized.append(Character.toUpperCase(part.charAt(0)))
+                                  .append(part.substring(1)).append(" ");
+                    }
+                }
+                return capitalized.toString().trim();
+            }
+            return playerKey;
+        }
+        return outcome;
+    }
+    
+    private String extractParamValue(String params) {
+        if (params == null || params.isEmpty()) return "";
+        String[] pairs = params.split("&");
+        for (String pair : pairs) {
+            String[] kv = pair.split("=");
+            if (kv.length == 2 && !kv[0].equals("team")) {
+                String value = kv[1];
+                // Décoder les valeurs encodées
+                if (value.equals("4%2B")) return "4+";
+                return value;
+            }
+        }
+        return "";
+    }
+    
+    private String extractTotalFromParams(String params) {
+        if (params == null || params.isEmpty()) return "";
+        String[] pairs = params.split("&");
+        for (String pair : pairs) {
+            String[] kv = pair.split("=");
+            if (kv.length == 2 && kv[0].equals("total")) {
+                String value = kv[1];
+                if (value.equals("4%2B")) return "4+";
+                return value;
+            }
+        }
+        return "";
+    }
+    
+    private String extractParamKey(String params) {
+        if (params == null || params.isEmpty()) return "";
+        String[] pairs = params.split("&");
+        for (String pair : pairs) {
+            String[] kv = pair.split("=");
+            if (kv.length == 2) {
+                return kv[0] + "=" + kv[1];
+            }
+        }
+        return params;
+    }
+    
+    public BetOpportunity selectBestBet(List<BetOpportunity> opportunities) {
+        BetOpportunity best = null;
+        double bestEV = -999;
+        
+        for (BetOpportunity opp : opportunities) {
+            if (opp.odds >= minOdds && opp.odds <= maxOdds) {
+                double ev = calculateExpectedValue(opp.odds);
+                if (ev > bestEV) {
+                    bestEV = ev;
+                    best = opp;
+                }
+            }
+        }
+        
+        return best;
+    }
+    
+    public List<BetOpportunity> selectBestBets(Map<String, List<BetOpportunity>> groupOptions) {
+        List<BetOpportunity> bestBets = new ArrayList<>();
+        
+        for (Map.Entry<String, List<BetOpportunity>> entry : groupOptions.entrySet()) {
+            BetOpportunity best = selectBestBet(entry.getValue());
+            if (best != null) {
+                bestBets.add(best);
+            }
+        }
+        
+        return bestBets;
+    }
+}

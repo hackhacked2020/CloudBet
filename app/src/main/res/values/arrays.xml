@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="strategies_array">
+        <item>Stratégie Standard</item>
+        <item>Stratégie Aggressive</item>
+        <item>Stratégie Conservative</item>
+        <item>Stratégie Martingale</item>
+        <item>Stratégie Value Betting</item>
+    </string-array>
+</resources>

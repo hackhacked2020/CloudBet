@@ -1,0 +1,57 @@
+package com.cloudbet.trader;
+
+import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import java.util.List;
+
+public class StrategySpinnerAdapter extends ArrayAdapter<StrategyActivity.Strategy> {
+    
+    private final Context context;
+    private final StrategyActivity.Strategy[] strategies;
+    
+    public StrategySpinnerAdapter(Context context, StrategyActivity.Strategy[] strategies) {
+        super(context, android.R.layout.simple_spinner_item, strategies);
+        this.context = context;
+        this.strategies = strategies;
+        setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+    }
+    
+    @NonNull
+    @Override
+    public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+        if (convertView == null) {
+            convertView = LayoutInflater.from(context).inflate(android.R.layout.simple_spinner_item, parent, false);
+        }
+        
+        TextView textView = convertView.findViewById(android.R.id.text1);
+        textView.setText(strategies[position].name);
+        
+        return convertView;
+    }
+    
+    @Override
+    public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+        if (convertView == null) {
+            convertView = LayoutInflater.from(context).inflate(R.layout.spinner_dropdown_item, parent, false);
+        }
+        
+        TextView tvName = convertView.findViewById(R.id.tv_strategy_name);
+        TextView tvOdds = convertView.findViewById(R.id.tv_strategy_odds);
+        TextView tvDescription = convertView.findViewById(R.id.tv_strategy_description);
+        
+        StrategyActivity.Strategy strategy = strategies[position];
+        tvName.setText(strategy.name);
+        tvOdds.setText(String.format("%.2f - %.2f", strategy.minOdds, strategy.maxOdds));
+        tvDescription.setText(strategy.description);
+        
+        return convertView;
+    }
+}
